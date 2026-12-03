@@ -24,6 +24,9 @@ module Gouge
     DEFAULT_SORT_INFO = {fields: ["created_at"], directions: ["DESC"]}
     VALID_PER_PAGES = [10, 20, 25, 50, 100, 200]
     DEFAULT_ENABLE_PAGING = true
+    PLAIN_FIELD = /\A[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)?\z/
+    SORT_DIRECTION = /\A(asc|desc)\z/i
+    NUMBER = /\A-?(\d+\.?\d*|\.\d+)\z/
 
     # Return processed active record relation based on input parameters
     #
@@ -192,8 +195,26 @@ module Gouge
 
     private
 
+      # A field the lookup does not name goes into the SQL as it is, and the
+      # request can name any field. So it may only be a column name, with or
+      # without its table.
       def field_to_fqn(field, field_lookup)
-        field_lookup[field].nil? ? field : field_lookup[field]
+        field_lookup[field].nil? ? plain_field(field) : field_lookup[field]
+      end
+
+      def plain_field(field)
+        raise "Invalid field #{field.inspect}" unless field.to_s.match?(PLAIN_FIELD)
+        field
+      end
+
+      def quote(value)
+        ::ActiveRecord::Base.connection.quote(value)
+      end
+
+      # A quoted decimal cannot be compared with a whole-number column, so a
+      # number goes into the SQL as a number.
+      def number_or_quoted(value)
+        value.to_s.match?(NUMBER) ? value.to_s : quote(value)
       end
 
       def process_select(klass, column_defs, field_lookup)
@@ -228,9 +249,9 @@ module Gouge
         column_defs.each do |column_def|
           if column_def['traversed_by_q'].to_bool == true
             if use_alias
-              array.push "lower(#{column_def['field']}) LIKE lower('%#{q}%')"
+              array.push "lower(#{plain_field(column_def['field'])}) LIKE lower(#{quote("%#{q}%")})"
             else
-              array.push "lower(#{field_to_fqn(column_def['field'], field_lookup)}) LIKE lower('%#{q}%')"
+              array.push "lower(#{field_to_fqn(column_def['field'], field_lookup)}) LIKE lower(#{quote("%#{q}%")})"
             end
           end
         end
@@ -260,20 +281,20 @@ module Gouge
               # Process based on 'expr' variable
               case expr
               when 'cont'
-                array.push "lower(#{field_to_fqn(field, field_lookup)}) LIKE lower('%#{v}%')"
+                array.push "lower(#{field_to_fqn(field, field_lookup)}) LIKE lower(#{quote("%#{v}%")})"
               when 'match'
-                array.push "lower(#{field_to_fqn(field, field_lookup)}) LIKE lower('#{v}')"
+                array.push "lower(#{field_to_fqn(field, field_lookup)}) LIKE lower(#{quote(v)})"
 
               when 'eq'
-                array.push "#{field_to_fqn(field, field_lookup)} = #{v}"
+                array.push "#{field_to_fqn(field, field_lookup)} = #{number_or_quoted(v)}"
               when 'lt'
-                array.push "#{field_to_fqn(field, field_lookup)} < #{v}"
+                array.push "#{field_to_fqn(field, field_lookup)} < #{number_or_quoted(v)}"
               when 'lteq'
-                array.push "#{field_to_fqn(field, field_lookup)} <= #{v}"
+                array.push "#{field_to_fqn(field, field_lookup)} <= #{number_or_quoted(v)}"
               when 'gt'
-                array.push "#{field_to_fqn(field, field_lookup)} > #{v}"
+                array.push "#{field_to_fqn(field, field_lookup)} > #{number_or_quoted(v)}"
               when 'gteq'
-                array.push "#{field_to_fqn(field, field_lookup)} >= #{v}"
+                array.push "#{field_to_fqn(field, field_lookup)} >= #{number_or_quoted(v)}"
 
               when 'eqdate'
                 array.push "DATE(#{field_to_fqn(field, field_lookup)}) = '#{DateTime.parse(v).in_time_zone.to_date}'"
@@ -287,15 +308,15 @@ module Gouge
                 array.push "DATE(#{field_to_fqn(field, field_lookup)}) >= '#{DateTime.parse(v).in_time_zone.to_date}'"
 
               when 'eqdatetime'
-                array.push "(EXTRACT(EPOCH FROM #{field_to_fqn(field, field_lookup)}) * 1000) = #{v}"
+                array.push "(EXTRACT(EPOCH FROM #{field_to_fqn(field, field_lookup)}) * 1000) = #{number_or_quoted(v)}"
               when 'ltdatetime'
-                array.push "(EXTRACT(EPOCH FROM #{field_to_fqn(field, field_lookup)}) * 1000) < #{v}"
+                array.push "(EXTRACT(EPOCH FROM #{field_to_fqn(field, field_lookup)}) * 1000) < #{number_or_quoted(v)}"
               when 'lteqdatetime'
-                array.push "(EXTRACT(EPOCH FROM #{field_to_fqn(field, field_lookup)}) * 1000) <= #{v}"
+                array.push "(EXTRACT(EPOCH FROM #{field_to_fqn(field, field_lookup)}) * 1000) <= #{number_or_quoted(v)}"
               when 'gtdatetime'
-                array.push "(EXTRACT(EPOCH FROM #{field_to_fqn(field, field_lookup)}) * 1000) > #{v}"
+                array.push "(EXTRACT(EPOCH FROM #{field_to_fqn(field, field_lookup)}) * 1000) > #{number_or_quoted(v)}"
               when 'gteqdatetime'
-                array.push "(EXTRACT(EPOCH FROM #{field_to_fqn(field, field_lookup)}) * 1000) >= #{v}"
+                array.push "(EXTRACT(EPOCH FROM #{field_to_fqn(field, field_lookup)}) * 1000) >= #{number_or_quoted(v)}"
 
               when 'isnull'
                 if [1, true, 'true', 'TRUE', 'True'].include? v
@@ -305,7 +326,7 @@ module Gouge
                 end
 
               when 'in'
-                array.push "#{field_to_fqn(field, field_lookup)} IN ('#{v.join('\', \'')}')"
+                array.push "#{field_to_fqn(field, field_lookup)} IN (#{v.map { |item| quote(item.to_s) }.join(', ')})"
               end
             end
           end
@@ -325,6 +346,7 @@ module Gouge
 
         array = []
         for i in 0..(fields.length - 1)
+          raise "Invalid sort direction #{directions[i].inspect}" unless directions[i].to_s.match?(SORT_DIRECTION)
           array.push("#{field_to_fqn(fields[i], field_lookup)} #{directions[i]}")
         end
 

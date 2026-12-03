@@ -18,6 +18,7 @@
 require 'bundler/setup'
 Bundler.setup
 
+require 'action_controller'
 require 'gouge'
 
 RSpec.configure do |config|
