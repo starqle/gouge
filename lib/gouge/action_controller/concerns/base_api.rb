@@ -105,23 +105,16 @@ module Gouge
           params.require(:data)
         end
 
+        # Only these options come from the request. Every other option holds
+        # SQL, so the controller sets it.
         def grid_params
           params.to_unsafe_h.slice(
-            :klass,
-            :column_defs,
             :q,
             :filter_params,
             :page,
             :per_page,
             :sort_info,
-            :enable_paging,
-            :join_objects,
-            :field_lookup,
-            :custom_where_query,
-            :group_by_query,
-            :inner_join_query,
-            :inner_where_query,
-            :inner_group_query
+            :enable_paging
           ).merge(
             column_defs:        (params[:column_defs] || self.class.try(:default_column_defs)),
             klass:              @scope,
