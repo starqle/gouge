@@ -90,31 +90,28 @@ module Gouge
       objects = objects.where(where_query)
 
       # group
-      if group_by_query
-        objects = objects.group(group_by_query)
+      objects = objects.group(group_by_query) if group_by_query
 
-        # Convert objects from group_by_query to array
-        # so its size can be grokked
-        objects.to_a
-      end
+      # The count reads every matching row, so it runs once.
+      # A grouped count returns one entry for each group.
+      total_entries = objects.size
+      total_entries = total_entries.size if group_by_query
 
       # Force per_page value with total_entries and page value with 1.
       # Happens when pagination is disabled.
       unless enable_paging
-        per_page = objects.size
+        per_page = total_entries
         page = 1
       end
 
       # pagination
-      # TODO: @ralibi this is fix for total entries when using group by query and
-      # pagination
-      objects = objects.paginate(page: page, per_page: per_page, total_entries: objects.size)
+      objects = objects.paginate(page: page, per_page: per_page, total_entries: total_entries)
 
       # order
       order_query = process_order(sort_info, field_lookup)
       # Allow custom query to be passed by wrapping with Arel.sql
       # Important: Need to make sure `order_query` is sanitized
-      objects = objects.reorder(Arel.sql(order_query)) unless objects.empty?
+      objects = objects.reorder(Arel.sql(order_query)) unless total_entries.zero?
 
       objects
     end
