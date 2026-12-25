@@ -38,6 +38,7 @@ module Gouge
         create_table :widgets do |t|
           t.string :name
           t.integer :qty
+          t.string :note
         end
       end
       Widget.create!(name: "O'Brien", qty: 1)
@@ -132,6 +133,20 @@ module Gouge
 
         expect(widgets(grouped).total_entries).to eq 2
         expect(widgets(grouped).map(&:total)).to eq [5, 1]
+      end
+
+      it "counts every group when the last grouped column is the same in all of them" do
+        grouped = {group_by_query: "widgets.name, widgets.qty, widgets.note"}
+
+        expect(widgets(grouped).total_entries).to eq 3
+        expect(names(grouped.merge(enable_paging: "false"))).to eq ["Alpha", "Beta", "O'Brien"]
+      end
+
+      it "gives no rows and a total of zero for a grouped list without a match" do
+        grouped = {group_by_query: "widgets.name, widgets.qty", q: "nothing"}
+
+        expect(widgets(grouped).total_entries).to eq 0
+        expect(names(grouped)).to eq []
       end
 
       it "counts once and reads the page once" do

@@ -93,9 +93,7 @@ module Gouge
       objects = objects.group(group_by_query) if group_by_query
 
       # The count reads every matching row, so it runs once.
-      # A grouped count returns one entry for each group.
-      total_entries = objects.size
-      total_entries = total_entries.size if group_by_query
+      total_entries = group_by_query ? count_groups(objects) : objects.size
 
       # Force per_page value with total_entries and page value with 1.
       # Happens when pagination is disabled.
@@ -191,6 +189,14 @@ module Gouge
     end
 
     private
+
+      # ActiveRecord keys a grouped count by the last column of a group that is
+      # given as one string, so groups that share that column's value would
+      # count as one. The database counts them instead.
+      def count_groups(objects)
+        groups = objects.except(:select, :order).select("1")
+        objects.klass.count_by_sql("SELECT COUNT(*) FROM (#{groups.to_sql}) AS grouped_rows")
+      end
 
       # A field the lookup does not name goes into the SQL as it is, and the
       # request can name any field. So it may only be a column name, with or
