@@ -286,7 +286,7 @@ module Gouge
               when 'cont'
                 array.push "lower(#{field_to_fqn(field, field_lookup)}) LIKE lower(#{quote("%#{v}%")})"
               when 'match'
-                array.push "lower(#{field_to_fqn(field, field_lookup)}) LIKE lower(#{quote(v)})"
+                array.push "lower(#{field_to_fqn(field, field_lookup)}) LIKE lower(#{quote(v.to_s)})"
 
               when 'eq'
                 array.push "#{field_to_fqn(field, field_lookup)} = #{number_or_quoted(v)}"
