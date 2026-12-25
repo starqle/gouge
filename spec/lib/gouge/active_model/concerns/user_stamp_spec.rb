@@ -77,6 +77,7 @@ module Gouge
 
     it "names the user of a save without changes, and leaves updated_at alone" do
       note = Note.create!(text: "new")
+      note.update_column(:updated_at, 1.hour.ago)
       StampUser.current_user_id = 2
 
       expect { Note.find(note.id).save! }.not_to change { Note.find(note.id).updated_at }
@@ -87,6 +88,12 @@ module Gouge
       note = Note.create!(text: "new")
 
       expect(writes { Note.find(note.id).save! }).to be_empty
+    end
+
+    it "writes once when the user's id comes as a text" do
+      StampUser.current_user_id = "1"
+
+      expect(writes { Note.create!(text: "new") }).to eq %w(INSERT)
     end
 
     it "names the user when only a later callback changes the row" do

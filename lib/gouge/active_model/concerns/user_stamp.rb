@@ -40,7 +40,7 @@ module Gouge
     # A save that found nothing to change sends no UPDATE of its own. It still
     # names the user who saved last, and leaves updated_at alone.
     def stamp_unwritten_save
-      user_id = self.class.user_stamp_class.current_user_id
+      user_id = self.class.type_for_attribute("updated_by_id").cast(self.class.user_stamp_class.current_user_id)
       update_column(:updated_by_id, user_id) unless updated_by_id == user_id
     end
 
