@@ -81,6 +81,11 @@ module Gouge
         expect(names(filter_params: {qty_gteq: "1.5"})).to eq ["Alpha", "Beta"]
       end
 
+      # PostgreSQL has no lower() for a number. SQLite has, so this reads the SQL.
+      it "compares a number with a text column as a text" do
+        expect(widgets(filter_params: {name_match: 1234}).to_sql).to include("LIKE lower('1234')")
+      end
+
       it "matches any value of a list" do
         expect(names(filter_params: {name_in: ["Alpha", "O'Brien"]})).to eq ["Alpha", "O'Brien"]
         expect(names(filter_params: {qty_in: [2, 3]})).to eq ["Alpha", "Beta"]
