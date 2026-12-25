@@ -90,31 +90,26 @@ module Gouge
       objects = objects.where(where_query)
 
       # group
-      if group_by_query
-        objects = objects.group(group_by_query)
+      objects = objects.group(group_by_query) if group_by_query
 
-        # Convert objects from group_by_query to array
-        # so its size can be grokked
-        objects.to_a
-      end
+      # The count reads every matching row, so it runs once.
+      total_entries = group_by_query ? count_groups(objects) : objects.size
 
       # Force per_page value with total_entries and page value with 1.
       # Happens when pagination is disabled.
       unless enable_paging
-        per_page = objects.size
+        per_page = total_entries
         page = 1
       end
 
       # pagination
-      # TODO: @ralibi this is fix for total entries when using group by query and
-      # pagination
-      objects = objects.paginate(page: page, per_page: per_page, total_entries: objects.size)
+      objects = objects.paginate(page: page, per_page: per_page, total_entries: total_entries)
 
       # order
       order_query = process_order(sort_info, field_lookup)
       # Allow custom query to be passed by wrapping with Arel.sql
       # Important: Need to make sure `order_query` is sanitized
-      objects = objects.reorder(Arel.sql(order_query)) unless objects.empty?
+      objects = objects.reorder(Arel.sql(order_query)) unless total_entries.zero?
 
       objects
     end
@@ -194,6 +189,14 @@ module Gouge
     end
 
     private
+
+      # ActiveRecord keys a grouped count by the last column of a group that is
+      # given as one string, so groups that share that column's value would
+      # count as one. The database counts them instead.
+      def count_groups(objects)
+        groups = objects.except(:select, :order).select("1")
+        objects.klass.count_by_sql("SELECT COUNT(*) FROM (#{groups.to_sql}) AS grouped_rows")
+      end
 
       # A field the lookup does not name goes into the SQL as it is, and the
       # request can name any field. So it may only be a column name, with or
